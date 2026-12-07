@@ -1,12 +1,23 @@
 import argparse
 import json
+import re
 import time
 from pathlib import Path
-from bot import answer
+from bot import answer, MODEL
 
 BASE_DIR = Path(__file__).parent
-EVAL_PATH = BASE_DIR / "eval_questions.json"
-RESULTS_PATH = BASE_DIR / "eval_results.md"
+DEFAULT_QUESTIONS_FILE = "eval_questions.json"
+SAFE_MODEL = re.sub(r'[<>:"/\\|?*]', "_", MODEL)
+
+
+def resolve_paths(questions_file=DEFAULT_QUESTIONS_FILE):
+    """Resolve the questions JSON path and matching model-specific results path."""
+    eval_path = Path(questions_file)
+    if not eval_path.exists():
+        eval_path = BASE_DIR / questions_file
+    safe_stem = re.sub(r'[<>:"/\\|?*]', "_", eval_path.stem)
+    results_path = BASE_DIR / f"eval_results_{safe_stem}_{SAFE_MODEL}.md"
+    return eval_path, results_path
 
 
 def format_entry(item_id, question, reply, headings, expected):
@@ -26,14 +37,21 @@ def format_entry(item_id, question, reply, headings, expected):
 def main():
     parser = argparse.ArgumentParser(description="Run single_turn evaluation questions.")
     parser.add_argument(
+        "questions_file",
+        nargs="?",
+        default=DEFAULT_QUESTIONS_FILE,
+        help="Optional path to questions JSON file (default: eval_questions.json).",
+    )
+    parser.add_argument(
         "--from",
         dest="start_id",
         default=None,
-        help="Optional question ID to start from (e.g. E16) and append to eval_results.md.",
+        help="Optional question ID to start from (e.g. E16) and append to the results file.",
     )
     args = parser.parse_args()
 
-    data = json.loads(EVAL_PATH.read_text(encoding="utf-8"))
+    eval_path, results_path = resolve_paths(args.questions_file)
+    data = json.loads(eval_path.read_text(encoding="utf-8"))
     single_turn = data["single_turn"]
 
     if args.start_id:
@@ -44,7 +62,7 @@ def main():
         items = single_turn[start_index:]
 
         # Keep existing results prior to start_id so we can cleanly append from start_id onward
-        existing = RESULTS_PATH.read_text(encoding="utf-8") if RESULTS_PATH.exists() else ""
+        existing = results_path.read_text(encoding="utf-8") if results_path.exists() else ""
         marker = f"\n## {args.start_id}:"
         if marker in existing:
             existing = existing.split(marker, 1)[0].rstrip() + "\n\n"
@@ -70,8 +88,8 @@ def main():
         headings = [chunk.split("\n")[0] for chunk, _ in hits]
         lines.append(format_entry(item_id, question, reply, headings, expected))
 
-    RESULTS_PATH.write_text("\n".join(lines), encoding="utf-8")
-    print(f"\nSaved evaluation results to {RESULTS_PATH}", flush=True)
+    results_path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"\nSaved evaluation results to {results_path}", flush=True)
 
 
 if __name__ == "__main__":
