@@ -1,0 +1,19 @@
+# Secrets (CRITICAL)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs and test output
+*.log
+test_results.md
+eval_results.md
