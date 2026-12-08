@@ -1,5 +1,22 @@
 # Secrets (CRITICAL)
 .env
+.streamlit/secrets.toml
+
+# Local database
+chat_memory.db
+chat_memory.db-wal
+chat_memory.db-shm
+
+# Evaluation, tests, and internal agent guide (not required to run the app)
+eval/
+tests/
+AGENT_GUIDE.md
+run_eval.py
+run_tests.py
+test_memory.py
+eval_questions*.json
+eval_results*.md
+test_results.md
 
 # Python
 __pycache__/
@@ -13,8 +30,5 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Logs and test output
+# Logs
 *.log
-test_results.md
-eval_results.md
-eval_results_round1.md

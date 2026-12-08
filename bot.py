@@ -1,12 +1,13 @@
 import os, re, sys, time
 from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
 import faiss, numpy as np
 from rank_bm25 import BM25Okapi
 from sentence_transformers import SentenceTransformer
 from openai import OpenAI, RateLimitError, APIStatusError
-from dotenv import load_dotenv
-
-load_dotenv()
 
 # Verify required environment variables exist without printing their values
 REQUIRED_ENV = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
@@ -22,18 +23,41 @@ FINAL_K = 6
 FAQ_CAP = 2
 RRF_K = 60
 
-ALLERGY_KEYWORDS = (
-    "gluten",
-    "vegan",
-    "nut",
-    "nuts",
-    "allerg",
-    "dairy",
-    "lactose",
-    "celiac",
-    "coeliac",
+MEMORY_EXCHANGES = 3
+HISTORY_MSG_CHARS = 600
+LAST_TURN_INFO = {}
+
+SLANG_MAP = {
+    "u": "you",
+    "ur": "your",
+    "r": "are",
+    "wat": "what",
+    "wats": "what's",
+    "whats": "what's",
+    "veg": "vegetarian",
+    "pls": "please",
+    "plz": "please",
+    "abt": "about",
+    "b4": "before",
+    "thx": "thanks",
+    "tmrw": "tomorrow",
+    "tmr": "tomorrow",
+    "rn": "right now",
+    "hrs": "hours",
+}
+SLANG_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in SLANG_MAP) + r")\b", re.IGNORECASE)
+REWRITE_PREFIX_RE = re.compile(r"^(?:and\s|what about\b|how about\b|also\s|then\s|so\s|but\s)", re.IGNORECASE)
+REWRITE_REF_RE = re.compile(r"\b(it|that|this|those|they|them|there|same)\b", re.IGNORECASE)
+REWRITE_SYSTEM = (
+    "Rewrite the user's last message as a standalone question about the restaurant, "
+    "using the chat history only to resolve references such as 'it' or 'and on Saturday?'. "
+    "Do not answer it. If it is already standalone, return it unchanged. Output only the question."
 )
-ALLERGY_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in ALLERGY_KEYWORDS) + r")", re.IGNORECASE)
+
+ALLERGY_RE = re.compile(
+    r"\b(gluten|vegan|nuts?|peanuts?|tree[- ]?nuts?|allerg\w*|dairy|lactose|celiac|coeliac)\b",
+    re.IGNORECASE,
+)
 ALLERGY_NOTE = (
     "Note: our kitchen is shared, so cross-contact with allergens is possible. "
     "Please tell your server about any allergy before ordering."
@@ -205,6 +229,7 @@ MODEL = os.environ["LLM_MODEL"]
 
 SYSTEM = """You are the customer support assistant for Saffron & Smoke.
 Answer ONLY with facts in the CONTEXT; never use outside knowledge about the restaurant.
+Use the conversation history only to understand what the user means. Every fact must come from the CONTEXT, never from earlier assistant replies.
 
 - Silence is not "no": never claim we lack, do not offer, or prohibit something unless explicitly stated.
 - Action check: for yes/no questions on whether we offer, allow, accept, or can do something, confirm the context states that exact thing. If it only states a different rule (even sharing words or numbers), do NOT use it; say you don't have information about that specific thing and give contact details.
@@ -217,35 +242,31 @@ Answer ONLY with facts in the CONTEXT; never use outside knowledge about the res
 - Allergies/diets: never promise allergen-free food; for gluten-free, vegan, or nut-free questions, note our shared kitchen, cross-contact risk, and context precautions.
 - Style: answer multi-part questions separately; be short and friendly; give prices and times exactly as written."""
 
-def finalize_reply(question, reply):
-    """Append the shared-kitchen cross-contact note for dietary/allergy questions when needed."""
-    stripped = reply.lstrip()
-    if (
-        ALLERGY_RE.search(question)
-        and not re.search(r"cross[- ]?contact", reply, re.IGNORECASE)
-        and not stripped.startswith(("I don't have information", "I can only help"))
-    ):
-        return reply.rstrip() + "\n\n" + ALLERGY_NOTE
-    return reply
+def normalize_query(text):
+    """Normalize slang and repeated punctuation/whitespace for retrieval queries only."""
+    cleaned = re.sub(r"([?!.,;:])\1+", r"\1", text.strip())
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    cleaned = SLANG_RE.sub(lambda m: SLANG_MAP[m.group(0).lower()], cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
-def answer(question):
-    hits = retrieve(question)
-    context = "\n\n".join(c for c, _ in hits)
+def needs_rewrite(question, history):
+    """Return True when a follow-up question likely depends on prior chat history."""
+    if not history:
+        return False
+    q = re.sub(r"\s+", " ", question.strip())
+    if len(q.split()) <= 6:
+        return True
+    if REWRITE_PREFIX_RE.match(q):
+        return True
+    return bool(REWRITE_REF_RE.search(q))
 
-    # Retry on 429 / rate-limit errors with increasing wait (5s, 10s, 15s)
+def _call_with_retry(fn):
+    """Call `fn()` with 429 rate-limit retries (5s, 10s, 15s)."""
     max_attempts = 4
     wait_seconds = 5
     for attempt in range(max_attempts):
         try:
-            resp = client.chat.completions.create(
-                model=MODEL,
-                temperature=0,
-                messages=[
-                    {"role": "system", "content": SYSTEM + "\n\nCONTEXT:\n" + context},
-                    {"role": "user", "content": question},
-                ],
-            )
-            return finalize_reply(question, resp.choices[0].message.content), hits
+            return fn()
         except RateLimitError:
             is_rate_limit = True
         except APIStatusError as exc:
@@ -255,9 +276,153 @@ def answer(question):
 
         if is_rate_limit:
             if attempt == max_attempts - 1:
-                return "Free-tier rate limit hit, wait a minute and try again.", hits
+                raise
             time.sleep(wait_seconds)
             wait_seconds += 5
+
+def rewrite_query(question, history):
+    """Rewrite a follow-up question into a standalone query using the last 2 exchanges."""
+    prev_users = [m["content"] for m in history if m.get("role") == "user"]
+    fallback = f"{prev_users[-1]} {question}".strip() if prev_users else question
+
+    rewrite_messages = [{"role": "system", "content": REWRITE_SYSTEM}]
+    for msg in history[-4:]:
+        rewrite_messages.append({"role": msg["role"], "content": msg["content"][:300]})
+    rewrite_messages.append({"role": "user", "content": question})
+
+    try:
+        resp = _call_with_retry(
+            lambda: client.chat.completions.create(
+                model=MODEL,
+                temperature=0,
+                max_tokens=80,
+                messages=rewrite_messages,
+            )
+        )
+        rewritten = (resp.choices[0].message.content or "").replace("\r", " ").replace("\n", " ").strip()
+        rewritten = rewritten.strip('"\'').strip()
+        if not rewritten or len(rewritten) > 300:
+            return fallback
+        return rewritten
+    except Exception:
+        return fallback
+
+def prepare_turn(question, history=None):
+    """Optionally rewrite follow-ups, normalize for retrieval, retrieve chunks, and build messages."""
+    history = history or []
+    if needs_rewrite(question, history):
+        t0 = time.perf_counter()
+        base_query = rewrite_query(question, history)
+        t_rewrite = time.perf_counter() - t0
+        rewritten = True
+    else:
+        base_query = question
+        t_rewrite = 0.0
+        rewritten = False
+
+    search_query = normalize_query(base_query)
+    t1 = time.perf_counter()
+    hits = retrieve(search_query)
+    t_retrieve = time.perf_counter() - t1
+
+    context = "\n\n".join(c for c, _ in hits)
+    messages = [{"role": "system", "content": SYSTEM + "\n\nCONTEXT:\n" + context}]
+    for msg in history[-(MEMORY_EXCHANGES * 2):]:
+        content = msg["content"]
+        if msg.get("role") == "assistant" and len(content) > HISTORY_MSG_CHARS:
+            content = content[:HISTORY_MSG_CHARS]
+        messages.append({"role": msg["role"], "content": content})
+    messages.append({"role": "user", "content": question})
+
+    result = {
+        "messages": messages,
+        "hits": hits,
+        "search_query": search_query,
+        "rewritten": rewritten,
+        "t_rewrite": t_rewrite,
+        "t_retrieve": t_retrieve,
+    }
+    LAST_TURN_INFO.clear()
+    LAST_TURN_INFO.update(result)
+    return result
+
+def stream_llm(messages, metrics=None):
+    """Yield streamed LLM text pieces; retry 429s only before the first piece is yielded."""
+    t_start = time.perf_counter()
+    first_token_time = None
+    max_attempts = 4
+    wait_seconds = 5
+
+    for attempt in range(max_attempts):
+        yielded_any = False
+        try:
+            stream = client.chat.completions.create(
+                model=MODEL,
+                temperature=0,
+                messages=messages,
+                stream=True,
+            )
+            for event in stream:
+                if not getattr(event, "choices", None):
+                    continue
+                delta = event.choices[0].delta
+                text = getattr(delta, "content", None) if delta else None
+                if text:
+                    if first_token_time is None:
+                        first_token_time = time.perf_counter() - t_start
+                        if metrics is not None:
+                            metrics["t_first_token"] = first_token_time
+                    yielded_any = True
+                    yield text
+            if metrics is not None:
+                total = time.perf_counter() - t_start
+                metrics.setdefault("t_first_token", total)
+                metrics["t_total"] = total
+            return
+        except RateLimitError:
+            if yielded_any or attempt == max_attempts - 1:
+                raise
+        except APIStatusError as exc:
+            if exc.status_code != 429 or yielded_any or attempt == max_attempts - 1:
+                raise
+        time.sleep(wait_seconds)
+        wait_seconds += 5
+
+def reply_note(question, full_reply):
+    """Return the shared-kitchen cross-contact note for dietary/allergy questions when needed."""
+    stripped = full_reply.lstrip()
+    if (
+        ALLERGY_RE.search(question)
+        and not re.search(r"cross[- ]?contact", full_reply, re.IGNORECASE)
+        and not stripped.startswith(("I don't have information", "I can only help"))
+    ):
+        return ALLERGY_NOTE
+    return ""
+
+def finalize_reply(question, reply):
+    """Append the shared-kitchen cross-contact note for dietary/allergy questions when needed."""
+    note = reply_note(question, reply)
+    return f"{reply.rstrip()}\n\n{note}" if note else reply
+
+def answer(question, history=None):
+    turn = prepare_turn(question, history=history)
+    hits = turn["hits"]
+
+    try:
+        resp = _call_with_retry(
+            lambda: client.chat.completions.create(
+                model=MODEL,
+                temperature=0,
+                messages=turn["messages"],
+            )
+        )
+        return finalize_reply(question, resp.choices[0].message.content), hits
+    except RateLimitError:
+        return "Free-tier rate limit hit, wait a minute and try again.", hits
+    except APIStatusError as exc:
+        if exc.status_code == 429:
+            return "Free-tier rate limit hit, wait a minute and try again.", hits
+        raise
 
 if __name__ == "__main__":
     while True:

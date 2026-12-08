@@ -3,3 +3,4 @@ faiss-cpu==1.16.1
 openai==3.65.0
 python-dotenv==1.2.4
 rank-bm25==0.2.2
+streamlit==1.68.0
