@@ -66,6 +66,13 @@ ALLERGY_NOTE = (
 ATOMIC_HEADING_RE = re.compile(r"\*\*(?:\d+|Q\d+)\.\s+.+\*\*")
 MENU_SUBSECTION_RE = re.compile(r"^\[3\. MENU > 3\.\d+\s+[^\]]+\]$")
 MENU_ITEM_LINE_RE = re.compile(r"^\*\*\d+\.\s+(.+?)\s+[—–-]\s+(\$\d+(?:\.\d{2})?)\*\*$")
+COMPARE_LIST_RE = re.compile(
+    r"\b(cheapest|lowest|least\s+expensive|most\s+expensive|priciest|highest|pricey|expensive|"
+    r"compare|comparison|options?|list|all|every|which|what\s+are|what\s+do\s+you\s+have|"
+    r"any|spiciest|mildest|best|available)\b",
+    re.IGNORECASE,
+)
+OVERVIEW_HEADING_RE = re.compile(r"^\[3\. MENU > 3\.\d+\s+([^\]]+)\] OVERVIEW$")
 
 # ---------- 1. Adaptive chunking + automatic menu overview chunks ----------
 def _pack_section(label, pieces):
@@ -150,6 +157,24 @@ def load_chunks(path):
     return chunks
 
 chunks = load_chunks(DOC_PATH)
+
+def _build_overview_patterns(all_chunks):
+    """Derive regex matchers for each menu OVERVIEW chunk directly from its heading."""
+    patterns = []
+    for idx, chunk in enumerate(all_chunks):
+        first_line = chunk.splitlines()[0] if chunk else ""
+        match = OVERVIEW_HEADING_RE.match(first_line)
+        if not match:
+            continue
+        title = match.group(1)
+        words = [w.lower() for w in re.findall(r"[A-Za-z]+", title) if w.lower() != "and" and len(w) >= 4]
+        if not words:
+            continue
+        alts = [re.escape(w[:-1]) + r"s?" if w.endswith("s") else re.escape(w) + r"s?" for w in words]
+        patterns.append((idx, re.compile(r"\b(" + "|".join(alts) + r")\b", re.IGNORECASE)))
+    return patterns
+
+OVERVIEW_PATTERNS = _build_overview_patterns(chunks)
 chunk_lengths = [len(c) for c in chunks]
 avg_len = sum(chunk_lengths) / len(chunk_lengths)
 max_len = max(chunk_lengths)
@@ -207,6 +232,12 @@ def retrieve(question, k=FINAL_K):
     if len(selected) < k:
         selected.extend(skipped[: k - len(selected)])
 
+    # Ensure matching menu category OVERVIEW chunk is included for comparison/listing queries
+    if COMPARE_LIST_RE.search(question):
+        for idx, pattern in OVERVIEW_PATTERNS:
+            if idx not in selected and pattern.search(question):
+                selected.append(idx)
+
     # Ensure dietary/allergy policy context ([4. ...) is available for dietary questions
     if ALLERGY_RE.search(question) and not any(chunks[idx].startswith("[4.") for idx in selected):
         policy_in_ranked = [idx for idx in ranked_ids if chunks[idx].startswith("[4.")]
@@ -260,7 +291,7 @@ def needs_rewrite(question, history):
         return True
     return bool(REWRITE_REF_RE.search(q))
 
-def _call_with_retry(fn):
+def _call_with_retry(fn, stats=None):
     """Call `fn()` with 429 rate-limit retries (5s, 10s, 15s)."""
     max_attempts = 4
     wait_seconds = 5
@@ -275,12 +306,17 @@ def _call_with_retry(fn):
             is_rate_limit = True
 
         if is_rate_limit:
+            if stats is not None:
+                stats["rate_limits_429"] = stats.get("rate_limits_429", 0) + 1
             if attempt == max_attempts - 1:
                 raise
+            if stats is not None:
+                stats["retries"] = stats.get("retries", 0) + 1
+            print(f"[llm] 429 rate limit; retry {attempt + 1}/{max_attempts - 1} in {wait_seconds}s", flush=True)
             time.sleep(wait_seconds)
             wait_seconds += 5
 
-def rewrite_query(question, history):
+def rewrite_query(question, history, stats=None):
     """Rewrite a follow-up question into a standalone query using the last 2 exchanges."""
     prev_users = [m["content"] for m in history if m.get("role") == "user"]
     fallback = f"{prev_users[-1]} {question}".strip() if prev_users else question
@@ -291,28 +327,72 @@ def rewrite_query(question, history):
     rewrite_messages.append({"role": "user", "content": question})
 
     try:
-        resp = _call_with_retry(
-            lambda: client.chat.completions.create(
-                model=MODEL,
-                temperature=0,
-                max_tokens=80,
-                messages=rewrite_messages,
-            )
+        resp = client.with_options(timeout=3.0, max_retries=0).chat.completions.create(
+            model=MODEL,
+            temperature=0,
+            max_tokens=80,
+            messages=rewrite_messages,
         )
         rewritten = (resp.choices[0].message.content or "").replace("\r", " ").replace("\n", " ").strip()
         rewritten = rewritten.strip('"\'').strip()
         if not rewritten or len(rewritten) > 300:
+            if stats is not None:
+                stats["rewrite_fallback"] = True
+                stats["rewrite_error"] = "empty_or_too_long"
             return fallback
         return rewritten
-    except Exception:
+    except RateLimitError:
+        if stats is not None:
+            stats["rate_limits_429"] = stats.get("rate_limits_429", 0) + 1
+            stats["rewrite_fallback"] = True
+            stats["rewrite_error"] = "429"
+        print("[rewrite] 429 rate limit; using fallback", flush=True)
         return fallback
+    except APIStatusError as exc:
+        err_label = "429" if exc.status_code == 429 else f"APIStatusError({exc.status_code})"
+        if stats is not None:
+            if exc.status_code == 429:
+                stats["rate_limits_429"] = stats.get("rate_limits_429", 0) + 1
+            stats["rewrite_fallback"] = True
+            stats["rewrite_error"] = err_label
+        print(f"[rewrite] {err_label}; using fallback", flush=True)
+        return fallback
+    except Exception as exc:
+        err_label = type(exc).__name__
+        if stats is not None:
+            stats["rewrite_fallback"] = True
+            stats["rewrite_error"] = err_label
+        print(f"[rewrite] {err_label}; using fallback", flush=True)
+        return fallback
+
+def _log_timing(stats):
+    """Print a compact per-call timing and 429/retry summary."""
+    t_rewrite = stats.get("t_rewrite", 0.0)
+    t_ft = stats.get("t_first_token")
+    t_total = stats.get("t_total")
+    n_429 = stats.get("rate_limits_429", 0)
+    n_retry = stats.get("retries", 0)
+    ft_str = f"{t_ft:.2f}s" if t_ft is not None else "n/a"
+    total_str = f"{t_total:.2f}s" if t_total is not None else "n/a"
+    extra = f" rewrite_err={stats['rewrite_error']}" if stats.get("rewrite_error") else ""
+    print(
+        f"[timing] rewrite={t_rewrite:.2f}s first_token={ft_str} total={total_str} "
+        f"429s={n_429} retries={n_retry}{extra}",
+        flush=True,
+    )
 
 def prepare_turn(question, history=None):
     """Optionally rewrite follow-ups, normalize for retrieval, retrieve chunks, and build messages."""
     history = history or []
+    stats = {
+        "rate_limits_429": 0,
+        "retries": 0,
+        "rewrite_fallback": False,
+        "rewrite_error": None,
+    }
     if needs_rewrite(question, history):
         t0 = time.perf_counter()
-        base_query = rewrite_query(question, history)
+        base_query = rewrite_query(question, history, stats=stats)
         t_rewrite = time.perf_counter() - t0
         rewritten = True
     else:
@@ -341,6 +421,10 @@ def prepare_turn(question, history=None):
         "rewritten": rewritten,
         "t_rewrite": t_rewrite,
         "t_retrieve": t_retrieve,
+        "rate_limits_429": stats["rate_limits_429"],
+        "retries": stats["retries"],
+        "rewrite_fallback": stats["rewrite_fallback"],
+        "rewrite_error": stats["rewrite_error"],
     }
     LAST_TURN_INFO.clear()
     LAST_TURN_INFO.update(result)
@@ -352,6 +436,9 @@ def stream_llm(messages, metrics=None):
     first_token_time = None
     max_attempts = 4
     wait_seconds = 5
+    if metrics is not None:
+        metrics.setdefault("rate_limits_429", 0)
+        metrics.setdefault("retries", 0)
 
     for attempt in range(max_attempts):
         yielded_any = False
@@ -378,13 +465,27 @@ def stream_llm(messages, metrics=None):
                 total = time.perf_counter() - t_start
                 metrics.setdefault("t_first_token", total)
                 metrics["t_total"] = total
+                _log_timing(metrics)
             return
         except RateLimitError:
+            if metrics is not None:
+                metrics["rate_limits_429"] += 1
             if yielded_any or attempt == max_attempts - 1:
+                if metrics is not None:
+                    metrics["t_total"] = time.perf_counter() - t_start
+                    _log_timing(metrics)
                 raise
         except APIStatusError as exc:
+            if exc.status_code == 429 and metrics is not None:
+                metrics["rate_limits_429"] += 1
             if exc.status_code != 429 or yielded_any or attempt == max_attempts - 1:
+                if metrics is not None:
+                    metrics["t_total"] = time.perf_counter() - t_start
+                    _log_timing(metrics)
                 raise
+        if metrics is not None:
+            metrics["retries"] += 1
+        print(f"[stream] 429 rate limit; retry {attempt + 1}/{max_attempts - 1} in {wait_seconds}s", flush=True)
         time.sleep(wait_seconds)
         wait_seconds += 5
 
@@ -407,20 +508,41 @@ def finalize_reply(question, reply):
 def answer(question, history=None):
     turn = prepare_turn(question, history=history)
     hits = turn["hits"]
+    stats = {
+        "t_rewrite": turn["t_rewrite"],
+        "t_first_token": None,
+        "t_total": None,
+        "rate_limits_429": turn["rate_limits_429"],
+        "retries": turn["retries"],
+        "rewrite_error": turn["rewrite_error"],
+    }
 
+    t_start = time.perf_counter()
     try:
         resp = _call_with_retry(
             lambda: client.chat.completions.create(
                 model=MODEL,
                 temperature=0,
                 messages=turn["messages"],
-            )
+            ),
+            stats=stats,
         )
+        total = time.perf_counter() - t_start
+        stats["t_first_token"] = total
+        stats["t_total"] = total
+        LAST_TURN_INFO.update(stats)
+        _log_timing(stats)
         return finalize_reply(question, resp.choices[0].message.content), hits
     except RateLimitError:
+        stats["t_total"] = time.perf_counter() - t_start
+        LAST_TURN_INFO.update(stats)
+        _log_timing(stats)
         return "Free-tier rate limit hit, wait a minute and try again.", hits
     except APIStatusError as exc:
         if exc.status_code == 429:
+            stats["t_total"] = time.perf_counter() - t_start
+            LAST_TURN_INFO.update(stats)
+            _log_timing(stats)
             return "Free-tier rate limit hit, wait a minute and try again.", hits
         raise
 
