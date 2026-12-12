@@ -37,29 +37,24 @@ CUSTOM_CSS = """
 
 :root {
   --smoke-plum: #241C26;
+  --smoke-plum-soft: #312534;
   --saffron: #E8A317;
   --chili: #9E2A2B;
-  --chili-dark: #7F2122;
+  --chili-dark: #7E1F20;
   --page-bg: #FFFFFF;
+  --cream: #FAF7F2;
+  --cream-border: #E8DFD1;
   --ink: #1F1A21;
-  --muted: #5F5663;
-  --assistant-bg: #FAF6F0;
-  --assistant-border: #EADFCB;
-  --user-bg: #241C26;
+  --muted: #5C5361;
 }
 
-/* Global typography & white page */
-html, body, [class*="css"], .stApp {
+html, body, .stApp {
   font-family: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
-  color: var(--ink) !important;
   background-color: var(--page-bg) !important;
+  color: var(--ink) !important;
 }
 
-h1, h2, h3, .ss-brand {
-  font-family: "Young Serif", Georgia, "Times New Roman", serif !important;
-}
-
-/* Hide Streamlit default menu, footer, deploy/header chrome */
+/* Hide Streamlit default menu, footer, and toolbar chrome */
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
   display: none !important;
   visibility: hidden !important;
@@ -67,37 +62,45 @@ h1, h2, h3, .ss-brand {
 header[data-testid="stHeader"] {
   background: transparent !important;
 }
-/* Keep sidebar toggle button visible & legible */
+
+/* Keep collapsed sidebar toggle clearly visible */
 button[data-testid="stExpandSidebarButton"],
-button[data-testid="collapsedControl"] {
-  color: var(--smoke-plum) !important;
-  background: #FFFFFF !important;
-  border: 1px solid #E5DCE8 !important;
+[data-testid="collapsedControl"] button {
+  background-color: var(--smoke-plum) !important;
+  color: #FFFFFF !important;
+  border: none !important;
   border-radius: 10px !important;
+  box-shadow: 0 2px 8px rgba(36, 28, 38, 0.18) !important;
+}
+button[data-testid="stExpandSidebarButton"] svg,
+[data-testid="collapsedControl"] button svg {
+  fill: #FFFFFF !important;
+  color: #FFFFFF !important;
 }
 
 .block-container {
   max-width: 780px !important;
-  padding-top: 1.4rem !important;
-  padding-bottom: 5rem !important;
-  padding-left: 1.1rem !important;
-  padding-right: 1.1rem !important;
+  padding-top: 1.5rem !important;
+  padding-bottom: 6rem !important;
+  padding-left: 1.2rem !important;
+  padding-right: 1.2rem !important;
 }
 
-/* Sidebar: smoke plum */
+/* ---------- Sidebar: smoke plum ---------- */
 section[data-testid="stSidebar"] {
   background-color: var(--smoke-plum) !important;
   border-right: 2px solid rgba(232, 163, 23, 0.35);
 }
 section[data-testid="stSidebar"] * {
-  color: #F7F2F5 !important;
+  color: #F6F1F4 !important;
 }
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3 {
   font-family: "Young Serif", Georgia, serif !important;
   color: var(--saffron) !important;
-  letter-spacing: 0.01em;
+  font-size: 1.15rem !important;
 }
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
 section[data-testid="stSidebar"] .stButton > button {
   background-color: var(--chili) !important;
   color: #FFFFFF !important;
@@ -107,122 +110,145 @@ section[data-testid="stSidebar"] .stButton > button {
   padding: 0.55rem 0.9rem !important;
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover,
 section[data-testid="stSidebar"] .stButton > button:hover {
   background-color: var(--chili-dark) !important;
+  color: #FFFFFF !important;
   border: none !important;
-  transform: translateY(-1px);
 }
 section[data-testid="stSidebar"] hr {
   border-color: rgba(232, 163, 23, 0.25) !important;
 }
 
-/* Header band */
+/* ---------- Header band ---------- */
 .ss-header {
-  background: linear-gradient(135deg, #241C26 0%, #322435 100%);
+  background: linear-gradient(135deg, var(--smoke-plum) 0%, var(--smoke-plum-soft) 100%);
   border-radius: 18px;
-  padding: 1.5rem 1.7rem;
-  margin-bottom: 1.35rem;
+  padding: 1.55rem 1.75rem 1.35rem 1.75rem;
+  margin-bottom: 1.25rem;
   border-bottom: 4px solid var(--saffron);
-  box-shadow: 0 10px 26px rgba(36, 28, 38, 0.14);
+  box-shadow: 0 12px 28px rgba(36, 28, 38, 0.14);
 }
 .ss-header-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 1rem;
   flex-wrap: wrap;
 }
-.ss-brand {
-  color: #FFFFFF;
-  font-size: 2rem;
-  line-height: 1.1;
-  margin: 0;
-  letter-spacing: 0.01em;
+.ss-header h1.ss-brand {
+  font-family: "Young Serif", Georgia, "Times New Roman", serif !important;
+  color: #FFFFFF !important;
+  font-size: 2.05rem !important;
+  font-weight: 400 !important;
+  line-height: 1.15 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
-.ss-brand span {
-  color: var(--saffron);
+.ss-header h1.ss-brand .ss-amp {
+  color: var(--saffron) !important;
 }
 .ss-tagline {
-  color: #EDE4EE;
-  font-size: 1rem;
-  margin: 0.35rem 0 0 0;
-  font-weight: 500;
+  font-family: "Figtree", sans-serif !important;
+  color: #E7DCE8 !important;
+  font-size: 0.98rem !important;
+  margin: 0.3rem 0 0 0 !important;
+  font-weight: 400 !important;
 }
 .ss-phone {
   display: inline-block;
-  color: #241C26 !important;
-  background-color: var(--saffron);
+  background-color: var(--saffron) !important;
+  color: var(--smoke-plum) !important;
   text-decoration: none !important;
-  font-weight: 700;
-  font-size: 0.92rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 999px;
+  font-family: "Figtree", sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 0.9rem !important;
+  padding: 0.5rem 1rem !important;
+  border-radius: 999px !important;
   white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(232, 163, 23, 0.28);
 }
 .ss-meta {
-  margin-top: 0.9rem;
-  padding-top: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
-  color: #DFD5E1;
-  font-size: 0.84rem;
-  line-height: 1.5;
+  color: #DDD2DF !important;
+  font-size: 0.83rem !important;
+  line-height: 1.6 !important;
 }
 .ss-meta strong {
-  color: var(--saffron);
-  font-weight: 600;
+  color: var(--saffron) !important;
+  font-weight: 600 !important;
 }
 
-/* Welcome card */
+/* ---------- Welcome card ---------- */
 .ss-welcome {
-  background-color: #FAF6F0;
-  border: 1px solid #EADFCB;
-  border-left: 4px solid var(--saffron);
-  border-radius: 14px;
-  padding: 1.25rem 1.35rem;
+  background-color: var(--cream);
+  border: 1px solid var(--cream-border);
+  border-radius: 16px;
+  padding: 1.3rem 1.45rem;
   margin-bottom: 1rem;
 }
 .ss-welcome h3 {
+  font-family: "Young Serif", Georgia, serif !important;
   color: var(--smoke-plum) !important;
-  margin: 0 0 0.35rem 0;
-  font-size: 1.3rem;
+  font-weight: 400 !important;
+  margin: 0 0 0.35rem 0 !important;
+  font-size: 1.32rem !important;
+  padding: 0 !important;
 }
 .ss-welcome p {
-  color: var(--muted);
-  margin: 0;
-  font-size: 0.96rem;
-  line-height: 1.5;
+  font-family: "Figtree", sans-serif !important;
+  color: var(--muted) !important;
+  margin: 0 !important;
+  font-size: 0.95rem !important;
+  line-height: 1.55 !important;
 }
 
-/* Main area buttons (welcome chips) */
-.stApp .main .stButton > button,
-[data-testid="stAppViewContainer"] [data-testid="stMain"] .stButton > button {
+/* ---------- Main-area welcome buttons (chili) ---------- */
+[data-testid="stMain"] .stButton > button,
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"],
+[data-testid="stMain"] button[kind="secondary"] {
   background-color: var(--chili) !important;
   color: #FFFFFF !important;
   border: none !important;
   border-radius: 12px !important;
   font-family: "Figtree", sans-serif !important;
   font-weight: 600 !important;
-  font-size: 0.92rem !important;
-  padding: 0.65rem 0.85rem !important;
-  min-height: 2.8rem !important;
-  box-shadow: 0 2px 6px rgba(158, 42, 43, 0.22);
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  font-size: 0.9rem !important;
+  padding: 0.7rem 0.9rem !important;
+  min-height: 2.95rem !important;
+  width: 100% !important;
+  box-shadow: 0 3px 10px rgba(158, 42, 43, 0.22) !important;
+  transition: background-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease !important;
 }
-[data-testid="stAppViewContainer"] [data-testid="stMain"] .stButton > button:hover {
+[data-testid="stMain"] .stButton > button p,
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] p,
+[data-testid="stMain"] button[kind="secondary"] p {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  margin: 0 !important;
+}
+[data-testid="stMain"] .stButton > button:hover,
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover,
+[data-testid="stMain"] button[kind="secondary"]:hover {
   background-color: var(--chili-dark) !important;
+  color: #FFFFFF !important;
+  border: none !important;
   transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(158, 42, 43, 0.30) !important;
 }
 
-/* Chat bubbles */
+/* ---------- Chat bubbles ---------- */
 [data-testid="stChatMessage"] {
   border-radius: 16px !important;
-  padding: 0.95rem 1.15rem !important;
-  margin-bottom: 0.85rem !important;
-  gap: 0.8rem !important;
+  padding: 1rem 1.2rem !important;
+  margin-bottom: 0.9rem !important;
+  gap: 0.85rem !important;
   box-shadow: 0 2px 8px rgba(36, 28, 38, 0.05);
 }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-  background-color: var(--user-bg) !important;
+  background-color: var(--smoke-plum) !important;
   color: #FFFFFF !important;
   margin-left: 10% !important;
   border-bottom-right-radius: 5px !important;
@@ -233,15 +259,15 @@ section[data-testid="stSidebar"] hr {
   color: #FFFFFF !important;
 }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
-  background-color: var(--assistant-bg) !important;
-  border: 1px solid var(--assistant-border) !important;
+  background-color: var(--cream) !important;
+  border: 1px solid var(--cream-border) !important;
   margin-right: 6% !important;
   border-bottom-left-radius: 5px !important;
 }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) p,
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) li {
   color: var(--ink) !important;
-  line-height: 1.55 !important;
+  line-height: 1.58 !important;
 }
 [data-testid="stChatMessageAvatarUser"] {
   background-color: var(--chili) !important;
@@ -252,16 +278,60 @@ section[data-testid="stSidebar"] hr {
   color: var(--smoke-plum) !important;
 }
 
-/* Chat input styling */
+/* ---------- Chat input bar: crisp white, dark legible text ---------- */
+[data-testid="stBottom"] {
+  background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFFFFF 32%) !important;
+  padding-bottom: 1.1rem !important;
+}
+[data-testid="stChatInput"] {
+  background-color: #FFFFFF !important;
+  border: 1.5px solid #D8CFC2 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 18px rgba(36, 28, 38, 0.08) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-testid="stChatInput"]:focus-within {
+  border-color: var(--saffron) !important;
+  box-shadow: 0 0 0 3px rgba(232, 163, 23, 0.22), 0 4px 18px rgba(36, 28, 38, 0.08) !important;
+}
+[data-testid="stChatInput"] > div,
+[data-testid="stChatInput"] [data-baseweb="textarea"],
+[data-testid="stChatInput"] [data-baseweb="base-input"] {
+  background-color: #FFFFFF !important;
+  border: none !important;
+}
 [data-testid="stChatInput"] textarea {
   font-family: "Figtree", sans-serif !important;
-  color: var(--ink) !important;
+  font-size: 0.96rem !important;
+  color: #1F1A21 !important;
+  caret-color: var(--chili) !important;
+  background-color: #FFFFFF !important;
+  -webkit-text-fill-color: #1F1A21 !important;
 }
-[data-testid="stBottom"] {
-  background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFFFFF 28%) !important;
+[data-testid="stChatInput"] textarea::placeholder {
+  color: #7B7180 !important;
+  -webkit-text-fill-color: #7B7180 !important;
+  opacity: 1 !important;
+}
+[data-testid="stChatInputSubmitButton"],
+[data-testid="stChatInput"] button[kind="primaryFormSubmit"],
+[data-testid="stChatInput"] button {
+  background-color: var(--chili) !important;
+  color: #FFFFFF !important;
+  border-radius: 10px !important;
+  border: none !important;
+}
+[data-testid="stChatInputSubmitButton"]:hover,
+[data-testid="stChatInput"] button:hover {
+  background-color: var(--chili-dark) !important;
+}
+[data-testid="stChatInputSubmitButton"] svg,
+[data-testid="stChatInput"] button svg {
+  fill: #FFFFFF !important;
+  color: #FFFFFF !important;
 }
 
-/* Responsive tweaks for phone screens */
+/* ---------- Phone responsive ---------- */
 @media (max-width: 640px) {
   .block-container {
     padding-top: 0.9rem !important;
@@ -269,18 +339,18 @@ section[data-testid="stSidebar"] hr {
     padding-right: 0.75rem !important;
   }
   .ss-header {
-    padding: 1.15rem 1.15rem;
+    padding: 1.15rem 1.2rem;
     border-radius: 14px;
   }
-  .ss-brand {
-    font-size: 1.55rem;
+  .ss-header h1.ss-brand {
+    font-size: 1.6rem !important;
   }
   .ss-tagline {
-    font-size: 0.92rem;
+    font-size: 0.9rem !important;
   }
   .ss-phone {
-    font-size: 0.85rem;
-    padding: 0.4rem 0.75rem;
+    font-size: 0.84rem !important;
+    padding: 0.42rem 0.82rem !important;
   }
   [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
     margin-left: 4% !important;
@@ -333,7 +403,7 @@ def render_header():
         <div class="ss-header">
           <div class="ss-header-top">
             <div>
-              <h1 class="ss-brand">Saffron <span>&amp;</span> Smoke</h1>
+              <h1 class="ss-brand">Saffron <span class="ss-amp">&amp;</span> Smoke</h1>
               <p class="ss-tagline">Pakistani-Indian kitchen in Austin</p>
             </div>
             <a class="ss-phone" href="tel:+15125550148">+1 (512) 555-0148</a>
@@ -341,7 +411,8 @@ def render_header():
           <div class="ss-meta">
             <strong>Address:</strong> 1801 South Congress Avenue, Austin, TX 78704<br>
             <strong>Hours:</strong> Mon–Wed 11:30 AM–9:00 PM · Thu 11:30 AM–9:30 PM ·
-            Fri 11:30 AM–10:30 PM · Sat 12:00 PM–10:30 PM · Sun 12:00 PM–8:30 PM
+            Fri 11:30 AM–10:30 PM<br>
+            Sat 12:00 PM–10:30 PM · Sun 12:00 PM–8:30 PM
           </div>
         </div>
         """,
