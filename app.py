@@ -61,19 +61,27 @@ html, body, .stApp {
 }
 header[data-testid="stHeader"] {
   background: transparent !important;
+  pointer-events: none;
+}
+header[data-testid="stHeader"] button {
+  pointer-events: auto;
 }
 
-/* Keep collapsed sidebar toggle clearly visible */
+/* Keep collapsed sidebar toggle clearly visible and clickable */
 button[data-testid="stExpandSidebarButton"],
-[data-testid="collapsedControl"] button {
+[data-testid="collapsedControl"] button,
+[data-testid="stSidebarCollapseButton"] button {
+  display: inline-flex !important;
+  visibility: visible !important;
   background-color: var(--smoke-plum) !important;
   color: #FFFFFF !important;
-  border: none !important;
+  border: 1px solid rgba(232, 163, 23, 0.45) !important;
   border-radius: 10px !important;
   box-shadow: 0 2px 8px rgba(36, 28, 38, 0.18) !important;
 }
 button[data-testid="stExpandSidebarButton"] svg,
-[data-testid="collapsedControl"] button svg {
+[data-testid="collapsedControl"] button svg,
+[data-testid="stSidebarCollapseButton"] button svg {
   fill: #FFFFFF !important;
   color: #FFFFFF !important;
 }
@@ -205,6 +213,16 @@ section[data-testid="stSidebar"] hr {
   line-height: 1.55 !important;
 }
 
+/* Force Figtree on all button text */
+.stButton > button,
+.stButton > button *,
+button[data-testid="stBaseButton-secondary"],
+button[data-testid="stBaseButton-secondary"] *,
+button[kind="secondary"],
+button[kind="secondary"] * {
+  font-family: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
 /* ---------- Main-area welcome buttons (chili) ---------- */
 [data-testid="stMain"] .stButton > button,
 [data-testid="stMain"] button[data-testid="stBaseButton-secondary"],
@@ -287,6 +305,7 @@ section[data-testid="stSidebar"] hr {
   background-color: #FFFFFF !important;
   border: 1.5px solid #D8CFC2 !important;
   border-radius: 14px !important;
+  overflow: hidden !important;
   box-shadow: 0 4px 18px rgba(36, 28, 38, 0.08) !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -299,6 +318,8 @@ section[data-testid="stSidebar"] hr {
 [data-testid="stChatInput"] [data-baseweb="base-input"] {
   background-color: #FFFFFF !important;
   border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 [data-testid="stChatInput"] textarea {
   font-family: "Figtree", sans-serif !important;
@@ -410,9 +431,9 @@ def render_header():
           </div>
           <div class="ss-meta">
             <strong>Address:</strong> 1801 South Congress Avenue, Austin, TX 78704<br>
-            <strong>Hours:</strong> Mon–Wed 11:30 AM–9:00 PM · Thu 11:30 AM–9:30 PM ·
-            Fri 11:30 AM–10:30 PM<br>
-            Sat 12:00 PM–10:30 PM · Sun 12:00 PM–8:30 PM
+            <strong>Hours:</strong> Mon–Wed 11:30 AM–9:00 PM · Thu 11:30 AM–9:30 PM<br>
+            <span style="display:inline-block;padding-left:3.1rem;">Fri 11:30 AM–10:30 PM · Sat 12:00 PM–10:30 PM</span><br>
+            <span style="display:inline-block;padding-left:3.1rem;">Sun 12:00 PM–8:30 PM</span>
           </div>
         </div>
         """,
@@ -457,7 +478,7 @@ def main():
         st.markdown(
             """
             <div class="ss-welcome">
-              <h3>Welcome to Saffron &amp; Smoke</h3>
+              <h3>How can we help?</h3>
               <p>Ask me about our menu, dietary options, opening hours, reservations,
               catering, or delivery. Tap a question below to get started.</p>
             </div>
