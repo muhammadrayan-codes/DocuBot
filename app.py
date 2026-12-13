@@ -257,6 +257,49 @@ button[kind="secondary"] * {
   box-shadow: 0 5px 14px rgba(158, 42, 43, 0.30) !important;
 }
 
+/* ---------- Main-area Clear chat button (compact pill) ---------- */
+[data-testid="stMain"] .st-key-main_clear_chat {
+  display: flex !important;
+  justify-content: flex-end !important;
+  margin-top: -0.45rem !important;
+  margin-bottom: 0.65rem !important;
+}
+[data-testid="stMain"] .st-key-main_clear_chat > button,
+[data-testid="stMain"] .st-key-main_clear_chat button[data-testid="stBaseButton-secondary"],
+[data-testid="stMain"] .st-key-main_clear_chat button[kind="secondary"] {
+  background-color: var(--cream) !important;
+  color: var(--smoke-plum) !important;
+  border: 1px solid var(--cream-border) !important;
+  border-radius: 999px !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  min-height: 2rem !important;
+  width: auto !important;
+  padding: 0.3rem 0.9rem !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+[data-testid="stMain"] .st-key-main_clear_chat > button p,
+[data-testid="stMain"] .st-key-main_clear_chat button[data-testid="stBaseButton-secondary"] p,
+[data-testid="stMain"] .st-key-main_clear_chat button[kind="secondary"] p {
+  color: var(--smoke-plum) !important;
+  font-size: 0.82rem !important;
+}
+[data-testid="stMain"] .st-key-main_clear_chat > button:hover,
+[data-testid="stMain"] .st-key-main_clear_chat button[data-testid="stBaseButton-secondary"]:hover,
+[data-testid="stMain"] .st-key-main_clear_chat button[kind="secondary"]:hover {
+  background-color: #F7ECEC !important;
+  color: var(--chili) !important;
+  border: 1px solid rgba(158, 42, 43, 0.4) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+[data-testid="stMain"] .st-key-main_clear_chat > button:hover p,
+[data-testid="stMain"] .st-key-main_clear_chat button[data-testid="stBaseButton-secondary"]:hover p,
+[data-testid="stMain"] .st-key-main_clear_chat button[kind="secondary"]:hover p {
+  color: var(--chili) !important;
+}
+
 /* ---------- Chat bubbles ---------- */
 [data-testid="stChatMessage"] {
   border-radius: 16px !important;
@@ -441,6 +484,15 @@ def render_header():
     )
 
 
+def clear_chat(memory, sid):
+    """Clear stored messages and per-turn debug info for the current session."""
+    memory.clear(sid)
+    debug_map = st.session_state.get("debug_by_msg", {})
+    for key in [k for k in debug_map if k[0] == sid]:
+        del debug_map[key]
+    st.rerun()
+
+
 def main():
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
     render_header()
@@ -451,15 +503,14 @@ def main():
         sid = uuid4().hex
         st.query_params["sid"] = sid
 
+    if st.button("Clear chat", key="main_clear_chat"):
+        clear_chat(memory, sid)
+
     clicked_question = None
     with st.sidebar:
         st.subheader("Saffron & Smoke")
-        if st.button("Clear chat", use_container_width=True):
-            memory.clear(sid)
-            debug_map = st.session_state.get("debug_by_msg", {})
-            for key in [k for k in debug_map if k[0] == sid]:
-                del debug_map[key]
-            st.rerun()
+        if st.button("Clear chat", key="sidebar_clear_chat", use_container_width=True):
+            clear_chat(memory, sid)
 
         st.divider()
         st.subheader("Quick questions")
