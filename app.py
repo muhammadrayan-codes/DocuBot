@@ -54,16 +54,18 @@ html, body, .stApp {
   color: var(--ink) !important;
 }
 
-/* Hide Streamlit default menu, footer, and toolbar chrome */
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+/* Hide Streamlit default menu, footer, and right-side toolbar chrome (keep stToolbar so the sidebar expand button stays visible) */
+#MainMenu, footer, [data-testid="stToolbarActions"], [data-testid="stMainMenu"], [data-testid="stAppDeployButton"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
   display: none !important;
   visibility: hidden !important;
 }
-header[data-testid="stHeader"] {
+header[data-testid="stHeader"],
+[data-testid="stToolbar"] {
   background: transparent !important;
   pointer-events: none;
 }
-header[data-testid="stHeader"] button {
+header[data-testid="stHeader"] button,
+[data-testid="stToolbar"] button {
   pointer-events: auto;
 }
 
